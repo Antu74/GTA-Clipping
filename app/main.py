@@ -2,6 +2,7 @@ import logging
 import time
 import shutil
 import subprocess
+import sys
 
 from .settings import POLL_MINUTES, CFG
 from . import db
@@ -172,10 +173,19 @@ def cycle():
 
 if __name__ == "__main__":
     logging.info("GTA6 Auto Clipper started.")
-    logging.info("Poll interval: %s minutes", POLL_MINUTES)
-    while True:
+
+    if "--once" in sys.argv:
+        logging.info("Running one cycle for GitHub Actions.")
         try:
             cycle()
         except Exception:
-            logging.exception("Worker cycle failed; retrying next cycle.")
-        time.sleep(POLL_MINUTES * 60)
+            logging.exception("Worker cycle failed.")
+        logging.info("One-cycle run completed. Exiting.")
+    else:
+        logging.info("Poll interval: %s minutes", POLL_MINUTES)
+        while True:
+            try:
+                cycle()
+            except Exception:
+                logging.exception("Worker cycle failed; retrying next cycle.")
+            time.sleep(POLL_MINUTES * 60)

@@ -1,0 +1,63 @@
+name: GTA 6 Auto Clipper
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore database
+        uses: actions/cache/restore@v4
+        with:
+          path: data/state.sqlite3
+          key: gta-state-${{ github.run_id }}
+          restore-keys: |
+            gta-state-
+
+      - name: Restore Whisper model
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: whisper-model-base-v1
+
+      - name: Create environment file
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          mkdir -p data models
+          touch data/state.sqlite3
+          printf 'YOUTUBE_API_KEY=%s\nGEMINI_API_KEY=%s\nGEMINI_MODEL=gemini-2.5-flash\nPOLL_MINUTES=360\n' "$YOUTUBE_API_KEY" "$GEMINI_API_KEY" > .env
+
+      - name: Build Docker image
+        run: docker compose build
+
+      - name: Run clipper once
+        run: docker compose run --rm clipper python -m app.main --once
+
+      - name: Save database
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/state.sqlite3
+          key: gta-state-${{ github.run_id }}
+
+      - name: Upload generated clips
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta6-clips-${{ github.run_number }}
+          path: data/clips/
+          if-no-files-found: ignore
+          retention-days: 7
