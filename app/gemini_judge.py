@@ -1,0 +1,115 @@
+import base64
+import json
+import logging
+import subprocess
+import tempfile
+from pathlib import Path
+
+from .settings import CFG, GEMINI_API_KEY, GEMINI_MODEL
+
+_client = None
+if GEMINI_API_KEY:
+    try:
+        from google import genai
+        _client = genai.Client(api_key=GEMINI_API_KEY)
+    except Exception as exc:
+        logging.warning("Gemini SDK unavailable: %s", exc)
+
+
+def _frames(video, candidate, n=8):
+    out = []
+    start, end = float(candidate.start), float(candidate.end)
+    if end <= start:
+        return out
+    with tempfile.TemporaryDirectory(prefix="gemini_frames_") as td:
+        td = Path(td)
+        for i in range(n):
+            t = start + (end - start) * (i / max(1, n - 1))
+            p = td / f"frame_{i}.jpg"
+            subprocess.run([
+                "ffmpeg", "-y", "-ss", f"{t:.3f}", "-i", str(video),
+                "-frames:v", "1", "-vf", "scale=640:-2", str(p)
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if p.exists():
+                out.append((t, p.read_bytes()))
+    return out
+
+
+def judge(video, candidates, transcript):
+    """Use one Gemini call to reject filler and rank a small set of local candidates.
+
+    The API is optional. Without GEMINI_API_KEY the local detector remains the fallback.
+    """
+    if not _client or not candidates:
+        return None
+
+    model = GEMINI_MODEL
+    max_candidates = min(len(candidates), int(CFG.get("detector", {}).get("gemini_max_candidates", 3)))
+    candidates = candidates[:max_candidates]
+
+    parts = []
+    prompt = [
+        "You are the final editor for a GTA gameplay highlight channel.",
+        "Your job is to reject boring gameplay and identify the ONE strongest genuinely watchable moment.",
+        "Do NOT reward ordinary driving, walking, menu navigation, routine missions, normal conversation, introductions, explanations, or generic streamer talk.",
+        "Prefer visible or clearly described events such as crashes, unexpected NPC behavior, police chaos, stunts, glitches, fails, close calls, surprising discoveries, funny reactions, impressive gameplay, or unusual scenes.",
+        "A strong streamer reaction by itself is useful only when the gameplay/context also appears interesting.",
+        "Look at the supplied frames AND transcript. Do not assume that a keyword means something interesting happened.",
+        "Return ONLY JSON with: best_index (0-based), confidence (0-10), category, reason, reject_indices.",
+        "Category must be one of: funny, weird, strange, chaotic, glitch, beautiful, trick, stunt, clutch, fail, police_chase, rage, troll, speedrun, jumpscare, easter_egg, cinematic, epic.",
+    ]
+
+    for i, c in enumerate(candidates):
+        text = " ".join(
+            s["text"] for s in transcript
+            if s["end"] >= c.start and s["start"] <= c.end
+        )[:1800]
+        prompt.append(
+            f"\nCANDIDATE {i}: local time {c.start:.1f}-{c.end:.1f}s; detector score {c.score:.2f}; "
+            f"detector reason: {c.reason}; transcript: {text or '[no speech]'}"
+        )
+        frames = _frames(video, c, n=8)
+        for j, (t, data) in enumerate(frames):
+            parts.append({"type": "text", "text": f"Candidate {i}, frame {j}, timestamp {t:.1f}s"})
+            parts.append({
+                "type": "image",
+                "data": base64.b64encode(data).decode("ascii"),
+                "mime_type": "image/jpeg",
+            })
+
+    parts.insert(0, {"type": "text", "text": "\n".join(prompt)})
+    try:
+        from google.genai import types
+        gemini_parts = []
+        for part in parts:
+            if part.get("type") == "text":
+                gemini_parts.append(types.Part.from_text(text=part["text"]))
+            else:
+                gemini_parts.append(types.Part.from_bytes(
+                    data=base64.b64decode(part["data"]),
+                    mime_type=part["mime_type"],
+                ))
+        response = _client.models.generate_content(
+            model=model,
+            contents=[types.Content(role="user", parts=gemini_parts)],
+            config=types.GenerateContentConfig(
+                temperature=0,
+                response_mime_type="application/json",
+            ),
+        )
+        raw = response.text or "{}"
+        data = json.loads(raw)
+        idx = int(data.get("best_index", 0))
+        if idx < 0 or idx >= len(candidates):
+            idx = 0
+        return {
+            "index": idx,
+            "confidence": float(data.get("confidence", 0)),
+            "category": str(data.get("category", candidates[idx].category)),
+            "reason": str(data.get("reason", candidates[idx].reason)),
+            "reject_indices": [int(x) for x in data.get("reject_indices", []) if str(x).lstrip("-").isdigit()],
+            "reject": float(data.get("confidence", 0)) < float(CFG.get("detector", {}).get("gemini_min_confidence", 6.5)),
+        }
+    except Exception as exc:
+        logging.warning("Gemini judge failed; using local detector: %s", exc)
+        return None

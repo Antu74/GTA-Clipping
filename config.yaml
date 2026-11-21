@@ -1,0 +1,92 @@
+# Download only selected timestamp ranges; no full-source fallback.
+channels:
+- id: UCuWcjpKbIDAbZfHoru1toFg
+  name: GTA Series Videos
+- id: UCV6mNrW8CrmWtcxWfQXy11g
+  name: DarkViperAU
+
+# ENGLISH STREAMERS
+- id: UCWsDFcIhY2DBi3GB5uykGXA
+  name: IShowSpeed
+- id: UCMNEVbszv8ZyvSXoTn3yhpQ
+  name: TheBurntPeanut
+- id: UCvCfpQXRXdJdL07pzTIA6Cw
+  name: Kai Cenat Live
+- id: UCmDTrq0LNgPodDOFZiSbsww
+  name: xQc
+- id: UC63anZxfVGHUEmfBAf5w7pw
+  name: CaseOh
+- id: UCjiXtODGCCulmhwypZAWSag
+  name: Jynxzi
+- id: UCAW-NpUFkMyCNrvRSSGIvDQ
+  name: Ninja
+- id: UCrPseYLGpNygVi34QpGNqpA
+  name: Ludwig
+- id: UCym0XKpmoSl594oT9yhEk0Q
+  name: Clix
+- id: UCxoKaKMzulp6sfQGOhNJnzQ
+  name: JasonTheWeen
+
+
+# HINDI / INDIAN STREAMERS
+- id: UC0IWRLai-BAwci_e9MylNGw
+  name: CarryisLive
+- id: UCX8pnu3DYUnx8qy8V_c6oHg
+  name: Techno Gamerz
+- id: UCFwKgzKe-EdTz83r6wzhmOw
+  name: Live Insaan
+- id: UC7Q7pl0z0MrdayvmAnchlJQ
+  name: Mortal
+
+keywords:
+- gta 6
+- gta vi
+- grand theft auto 6
+- grand theft auto vi
+sources:
+  include_videos: true
+  include_live_replays: true
+  include_active_live: false
+  lookback_per_channel: 10
+download:
+  max_height: 720
+  video_section_seconds: 40
+  stream_section_seconds: 240
+clip:
+  min_seconds: 10
+  max_seconds: 40
+  clips_per_video: 3
+  stream_output_seconds: 240
+  video_output_seconds: 40
+  moment_min_seconds: 12
+  moment_max_seconds: 35
+  pre_roll_seconds: 8
+  post_roll_seconds: 12
+  output_max_height: 1080
+  aspect_ratio: '16:9'
+  audio_bitrate: 128k
+  video_crf: 23
+worker:
+  poll_minutes: 360
+  max_source_videos_per_cycle: 6
+detector:
+  whisper_model: base
+  min_text_signal: 2.0
+  min_candidate_score: 5.0
+  caption_seed_score: 2.4
+  audio_z_threshold: 2.0
+  motion_z_threshold: 1.5
+  dedupe_gap_seconds: 20
+  sample_fps: 1
+  semantic_enabled: false
+  gemini_model: gemini-2.5-flash
+  gemini_max_candidates: 3
+  gemini_min_confidence: 6.5
+  gemini_enabled: true
+  semantic_sample_frames: 3
+  motion_sample_seconds: 4
+  visual_ai_enabled: false
+storage:
+  keep_downloads: true
+  keep_analysis_audio: false
+  keep_semantic_frames: false

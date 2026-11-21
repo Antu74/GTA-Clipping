@@ -1,0 +1,11 @@
+services:
+  clipper:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./models:/root/.cache/huggingface
+    environment:
+      TZ: Asia/Kolkata
