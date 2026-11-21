@@ -179,7 +179,7 @@ def prepare_sections(video, categories):
     if not cues:
         logging.warning("No usable captions for %s; skipping without downloading full source.", video["title"])
         return [], "no_captions"
-   opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True, "js_runtimes": {"deno": {}}}
+    opts = {"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True, "js_runtimes": {"deno": {}}}"noplaylist": True, "js_runtimes": {"deno": {}}} "js_runtimes": {"deno": {}}}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(video["url"], download=False)
     duration = float(info.get("duration") or max(c["end"] for c in cues))
