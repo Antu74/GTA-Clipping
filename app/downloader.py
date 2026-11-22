@@ -4,8 +4,7 @@ import logging
 import subprocess
 import yt_dlp
 
-from .settings import DOWNLOADS, CFG
-
+from .settings import DOWNLOADS, CFG, YOUTUBE_COOKIES_FILE
 
 def _progress_hook(data):
     status = data.get('status')
@@ -53,6 +52,9 @@ def download_source(video):
         'concurrent_fragment_downloads': 2,
 	'js_runtimes': {'deno': {}},
     }
+
+    if YOUTUBE_COOKIES_FILE:
+        opts["cookiefile"] = YOUTUBE_COOKIES_FILE
 
     logging.info('Starting source download (maximum %sp): %s', max_height, video['url'])
     with yt_dlp.YoutubeDL(opts) as ydl:

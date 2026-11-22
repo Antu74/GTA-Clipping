@@ -9,7 +9,7 @@ import tempfile
 import yt_dlp
 from yt_dlp.utils import download_range_func
 
-from .settings import DOWNLOADS, CFG
+from .settings import DOWNLOADS, CFG, YOUTUBE_COOKIES_FILE
 
 
 _TIME = re.compile(
@@ -100,8 +100,11 @@ def _fetch_captions(video):
             "js_runtimes": {"deno": {}},
         }
 
+        if YOUTUBE_COOKIES_FILE:
+          opts["cookiefile"] = YOUTUBE_COOKIES_FILE
+
         with yt_dlp.YoutubeDL(opts) as ydl:
-            ydl.download([video["url"]])
+          ydl.download([video["url"]])
 
         cues = []
 

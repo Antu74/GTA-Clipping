@@ -59,26 +59,36 @@ def seen_video(video_id):
 
 
 def begin_attempt(video):
-    """Atomically reserve a video so it is never reprocessed on later runs."""
+    """Reserve a video unless it has already been successfully processed."""
     db = connect()
+
     already_done = db.execute(
         "SELECT 1 FROM videos WHERE video_id=?", (video["id"],)
     ).fetchone()
+
     if already_done:
         db.close()
         return False
-    cur = db.execute(
-        """INSERT OR IGNORE INTO video_attempts
-           (video_id,title,channel_id,channel_name,url,status)
-           VALUES(?,?,?,?,?,'processing')""",
+
+    db.execute(
+        """INSERT INTO video_attempts
+           (video_id,title,channel_id,channel_name,url,status,detail)
+           VALUES(?,?,?,?,?,'processing',NULL)
+           ON CONFLICT(video_id) DO UPDATE SET
+               title=excluded.title,
+               channel_id=excluded.channel_id,
+               channel_name=excluded.channel_name,
+               url=excluded.url,
+               status='processing',
+               detail=NULL,
+               updated_at=CURRENT_TIMESTAMP""",
         (video["id"], video["title"], video["channel_id"],
          video["channel_name"], video["url"])
     )
-    db.commit()
-    inserted = cur.rowcount == 1
-    db.close()
-    return inserted
 
+    db.commit()
+    db.close()
+    return True
 
 def update_attempt(video_id, status, detail=None):
     db = connect()

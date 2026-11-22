@@ -23,3 +23,4 @@ POLL_MINUTES = int(os.environ.get(
     "POLL_MINUTES",
     CFG.get("worker", {}).get("poll_minutes", 30)
 ))
+YOUTUBE_COOKIES_FILE = os.environ.get("YOUTUBE_COOKIES_FILE", "")
