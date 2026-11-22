@@ -61,8 +61,7 @@ jobs:
 
       - name: Test YouTube cookie authentication
         run: |
-          docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --simulate --no-warnings "https://www.youtube.com/watch?v=xw4eJS-ppXI"
-          
+          docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --simulate --no-warnings "https://www.youtube.com/watch?v=XvR_iUsbV00"
 
       - name: Run clipper once
         run: docker compose run --rm clipper python -m app.main --once
