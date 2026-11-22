@@ -49,6 +49,19 @@ jobs:
       - name: Run clipper once
         run: docker compose run --rm clipper python -m app.main --once
 
+      - name: Verify YouTube cookies
+        run: |
+          if [ -s data/cookies.txt ]; then
+            echo "Cookie file exists and is not empty."
+            echo "Number of lines:"
+            wc -l < data/cookies.txt
+            echo "First line:"
+            head -n 1 data/cookies.txt
+          else
+            echo "ERROR: Cookie file is missing or empty."
+            exit 1
+          fi
+
       - name: Save database
         if: always()
         uses: actions/cache/save@v4
