@@ -46,9 +46,6 @@ jobs:
       - name: Build Docker image
         run: docker compose build
 
-      - name: Run clipper once
-        run: docker compose run --rm clipper python -m app.main --once
-
       - name: Verify YouTube cookies
         run: |
           if [ -s data/cookies.txt ]; then
@@ -61,6 +58,9 @@ jobs:
             echo "ERROR: Cookie file is missing or empty."
             exit 1
           fi
+
+      - name: Run clipper once
+        run: docker compose run --rm clipper python -m app.main --once
 
       - name: Save database
         if: always()
