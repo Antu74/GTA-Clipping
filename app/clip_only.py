@@ -322,6 +322,9 @@ def download_section(video, start, end, section_index):
             "js_runtimes": {"deno": {}},
         }
 
+        if YOUTUBE_COOKIES_FILE:
+            opts["cookiefile"] = YOUTUBE_COOKIES_FILE
+
         logging.info(
             "Downloading selected section %d only: %s (%s-%s)",
             section_index,
@@ -387,6 +390,9 @@ def prepare_sections(video, categories):
         "noplaylist": True,
         "js_runtimes": {"deno": {}},
     }
+
+    if YOUTUBE_COOKIES_FILE:
+        opts["cookiefile"] = YOUTUBE_COOKIES_FILE
 
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(
