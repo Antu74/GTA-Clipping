@@ -59,9 +59,9 @@ jobs:
             exit 1
           fi
 
-      - name: Test YouTube cookie authentication
+      - name: Test YouTube captions
         run: |
-          docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --simulate --no-warnings "https://www.youtube.com/watch?v=XvR_iUsbV00"
+          docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --write-auto-subs --sub-langs "en.*" --skip-download "https://www.youtube.com/watch?v=XvR_iUsbV00"
 
       - name: Run clipper once
         run: docker compose run --rm clipper python -m app.main --once
