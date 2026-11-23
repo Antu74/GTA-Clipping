@@ -7,6 +7,7 @@ import shutil
 import tempfile
 
 import yt_dlp
+from yt_dlp.utils import download_range_func
 from yt_dlp.networking.impersonate import ImpersonateTarget
 
 from .settings import DOWNLOADS, CFG, YOUTUBE_COOKIES_FILE
