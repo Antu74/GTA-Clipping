@@ -7,7 +7,7 @@ import shutil
 import tempfile
 
 import yt_dlp
-from yt_dlp.utils import download_range_func
+from yt_dlp.networking.impersonate import ImpersonateTarget
 
 from .settings import DOWNLOADS, CFG, YOUTUBE_COOKIES_FILE
 
@@ -101,16 +101,15 @@ def _fetch_captions(video):
         }
 
         if YOUTUBE_COOKIES_FILE:
-          opts["cookiefile"] = YOUTUBE_COOKIES_FILE
+            opts["cookiefile"] = YOUTUBE_COOKIES_FILE
+
+        opts["impersonate"] = ImpersonateTarget.from_str("chrome")
 
         with yt_dlp.YoutubeDL(opts) as ydl:
-          ydl.download([video["url"]])
-
+            ydl.download([video["url"]])
         cues = []
-
         for path in sorted(temp_root.glob("*.vtt")):
             cues.extend(_read_vtt(path))
-
         unique = {}
 
         for cue in cues:
