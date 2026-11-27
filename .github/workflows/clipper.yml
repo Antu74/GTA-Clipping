@@ -64,6 +64,8 @@ jobs:
           docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --write-auto-subs --sub-langs "en.*" --skip-download "https://www.youtube.com/watch?v=XvR_iUsbV00"
 
       - name: Run clipper once
+        # Leave 30 minutes inside the 3-hour job for checkpointing and artifact upload.
+        timeout-minutes: 150
         run: docker compose run --rm clipper python -m app.main --once
 
       - name: Save database
