@@ -10,12 +10,22 @@ channels:
   name: IShowSpeed
 - id: UCMNEVbszv8ZyvSXoTn3yhpQ
   name: TheBurntPeanut
+- id: UCOC64I7IV17EvSIZJ1HDfHw
+  name: SpeedUniverse
+- id: UCqtWRG0Qowhrcrp6rIqIiDw
+  name: Valkyrae2
 - id: UCvCfpQXRXdJdL07pzTIA6Cw
   name: Kai Cenat Live
 - id: UCmDTrq0LNgPodDOFZiSbsww
   name: xQc
 - id: UC63anZxfVGHUEmfBAf5w7pw
   name: CaseOh
+- id: UCIPPMRA040LQr5QPyJEbmXA
+  name: MrBeast Gaming
+- id: UCVAYy7_zddIx6USjXscV9Vg
+  name: Caylus
+- id: UCOgaIuQYGr6ow_jbote4BKA
+  name: Maximilian Dood
 - id: UCjiXtODGCCulmhwypZAWSag
   name: Jynxzi
 - id: UCAW-NpUFkMyCNrvRSSGIvDQ
@@ -36,7 +46,7 @@ channels:
 - id: UCFwKgzKe-EdTz83r6wzhmOw
   name: Live Insaan
 - id: UC7Q7pl0z0MrdayvmAnchlJQ
-  name: Mortal
+  name: MortaL
 
 keywords:
 - gta 6
