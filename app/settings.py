@@ -17,7 +17,7 @@ with open(ROOT / "config.yaml", "r", encoding="utf-8") as f:
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", CFG.get("detector", {}).get("gemini_model", "gemini-2.5-flash"))
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", CFG.get("detector", {}).get("gemini_model", "gemini-3.8-flash"))
 
 POLL_MINUTES = int(os.environ.get(
     "POLL_MINUTES",
