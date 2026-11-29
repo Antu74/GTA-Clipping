@@ -26,12 +26,18 @@ def _frames(video, candidate, n=10):
         for i in range(n):
             t = start + (end - start) * (i / max(1, n - 1))
             p = td / f"frame_{i}.jpg"
-            subprocess.run([
-                "ffmpeg", "-y", "-ss", f"{t:.3f}", "-i", str(video),
-                "-frames:v", "1", "-vf", "scale=640:-2", str(p)
-            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            if p.exists():
-                out.append((t, p.read_bytes()))
+            try:
+                subprocess.run([
+                    "ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(video),
+                    "-frames:v", "1", "-vf", "scale=640:-2", str(p)
+                ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                if p.exists() and p.stat().st_size > 0:
+                    out.append((t, p.read_bytes()))
+            except (subprocess.CalledProcessError, OSError) as exc:
+                # A single bad timestamp (often at a section boundary) must not
+                # abort the entire Gemini review. Continue with other frames.
+                logging.debug("Skipping unextractable Gemini frame at %.3fs: %s", t, exc)
+                continue
     return out
 
 
@@ -48,6 +54,7 @@ def judge(video, candidates, transcript):
     candidates = candidates[:max_candidates]
 
     parts = []
+    extracted_frames = 0
     prompt = [
         "You are the final editor for a GTA gameplay highlight channel.",
         "Your job is to reject boring gameplay and identify the ONE strongest genuinely watchable moment for a short-form GTA highlights channel.",
@@ -69,6 +76,7 @@ def judge(video, candidates, transcript):
             f"detector reason: {c.reason}; transcript: {text or '[no speech]'}"
         )
         frames = _frames(video, c, n=8)
+        extracted_frames += len(frames)
         for j, (t, data) in enumerate(frames):
             parts.append({"type": "text", "text": f"Candidate {i}, frame {j}, timestamp {t:.1f}s"})
             parts.append({
@@ -76,6 +84,10 @@ def judge(video, candidates, transcript):
                 "data": base64.b64encode(data).decode("ascii"),
                 "mime_type": "image/jpeg",
             })
+
+    if extracted_frames == 0:
+        logging.warning("Gemini judge skipped: FFmpeg could not extract any candidate frames; using local detector")
+        return None
 
     parts.insert(0, {"type": "text", "text": "\n".join(prompt)})
     try:
