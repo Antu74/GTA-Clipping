@@ -149,7 +149,7 @@ def _cue_score(text, categories):
     return score, hits
 
 
-def _select_windows(cues, duration, is_stream, categories):
+def _select_windows(cues, duration, is_stream, categories, heatmap=None):
     cfg = CFG.get("clip", {})
 
     count = max(
@@ -177,7 +177,66 @@ def _select_windows(cues, duration, is_stream, categories):
         detector.get("caption_seed_score", 2.4)
     )
 
-    scored = []
+    # YouTube's "Most Replayed" heatmap is a strong engagement signal.
+    # It is not a view-count metric: it shows where viewers rewatched parts of
+    # the video. Prefer those peaks, then use captions/audio/visual analysis
+    # inside the downloaded window to decide whether the moment is actually
+    # clip-worthy.
+    heat_candidates = []
+    if heatmap:
+        points = []
+        for point in heatmap:
+            try:
+                start_time = float(point.get("start_time", 0))
+                end_time = float(point.get("end_time", start_time))
+                value = float(point.get("value", 0))
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if end_time > start_time and value > 0:
+                points.append((start_time, end_time, value))
+
+        for start_time, end_time, value in sorted(points, key=lambda x: x[2], reverse=True):
+            center = (start_time + end_time) / 2.0
+            start = max(0.0, min(max(0.0, duration - window), center - window / 2))
+            end = min(duration, start + window)
+            if any(
+                abs(((start + end) / 2) - ((old["start"] + old["end"]) / 2)) < window * 0.65
+                for old in heat_candidates
+            ):
+                continue
+
+            local_cues = [
+                c for c in cues
+                if c["end"] >= start and c["start"] <= end
+            ]
+            local_text = " ".join(c["text"] for c in local_cues)
+            text_score, hits = _cue_score(local_text, categories)
+            heat_score = 7.0 + min(5.0, value * 5.0)
+            combined_score = heat_score + min(5.0, text_score)
+
+            reason = f"YouTube Most Replayed engagement={value:.2f}"
+            if hits:
+                reason += "; captions: " + "; ".join(
+                    f"{cat}: {', '.join(words[:2])}" for cat, words in hits
+                )
+
+            heat_candidates.append({
+                "start": start,
+                "end": end,
+                "score": combined_score,
+                "reason": reason,
+                "captions": [
+                    {
+                        "start": max(0.0, float(c["start"]) - start),
+                        "end": max(0.0, float(c["end"]) - start),
+                        "text": c["text"],
+                    }
+                    for c in local_cues
+                ],
+            })
+
+            if len(heat_candidates) >= count * 2:
+                break
 
     for cue in cues:
         score, hits = _cue_score(cue["text"], categories)
@@ -194,7 +253,7 @@ def _select_windows(cues, duration, is_stream, categories):
                 "reason": "; ".join(labels)
             })
 
-    if not scored:
+    if not scored and not heat_candidates:
         return []
 
     # Score local peaks around interesting captions.
@@ -259,6 +318,11 @@ def _select_windows(cues, duration, is_stream, categories):
             "score": total,
             "reason": reason
         })
+
+    # Heatmap candidates are the primary queue because they are based on
+    # actual viewer rewatch behavior. Caption candidates remain useful when
+    # YouTube has no heatmap or when a strong spoken event complements a peak.
+    candidates.extend(heat_candidates)
 
     ranked = sorted(
         candidates,
@@ -423,7 +487,8 @@ def prepare_sections(video, categories):
             cues,
             duration,
             is_stream,
-            categories
+            categories,
+            heatmap=info.get("heatmap")
         ),
         "ok"
     )
