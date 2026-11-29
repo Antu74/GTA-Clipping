@@ -93,6 +93,7 @@ detector:
   gemini_model: gemini-2.5-flash
   gemini_max_candidates: 5
   gemini_min_confidence: 7.0
+  gemini_min_event_score: 7.0
   gemini_enabled: true
   semantic_sample_frames: 3
   motion_sample_seconds: 8
