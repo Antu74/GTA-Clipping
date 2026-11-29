@@ -279,6 +279,17 @@ def _select_windows(cues, duration, is_stream, categories):
         ):
             continue
 
+        # Carry the already-downloaded YouTube captions into the selected
+        # window so the analyzer can skip a second Whisper transcription.
+        item["captions"] = [
+            {
+                "start": max(0.0, float(c["start"]) - start),
+                "end": max(0.0, float(c["end"]) - start),
+                "text": c["text"],
+            }
+            for c in cues
+            if c["end"] >= start and c["start"] <= end
+        ]
         selected.append(item)
 
         if len(selected) >= count:
