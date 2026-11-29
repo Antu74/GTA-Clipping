@@ -78,7 +78,7 @@ def process_video(video):
 
     created = 0
     is_stream = video.get("source_type") == "live_replay"
-    max_clips = max(1, int(CFG.get("clip", {}).get("clips_per_video", 3)))
+    max_clips = max(1, int(CFG.get("clip", {}).get("clips_per_video", 5)))
 
     for index, window in enumerate(windows, 1):
         if created >= max_clips:
@@ -90,7 +90,7 @@ def process_video(video):
             logging.info(
                 "Analyzing section %d/%d (%.1f minutes)", index, len(windows), section_duration / 60
             )
-            candidates, transcript = analyze(section)
+            candidates, transcript = analyze(section, transcript_hint=window.get("captions"))
             if not candidates:
                 logging.info("Section %d had no high-confidence moments; discarding it.", index)
                 continue
@@ -160,10 +160,15 @@ def cycle():
         return
     logging.info("Discovered %d eligible sources across all configured creators", len(videos))
 
-    # Queue is sorted by views across all creators, but cap work per cycle so
-    # one prolific creator cannot consume an entire 6-hour window.
-    max_sources = max(1, int(CFG.get("worker", {}).get("max_source_videos_per_cycle", 6)))
+    # Work in creator-interleaved priority order. We stop before the GitHub
+    # Actions step timeout so the database/artifacts have time to be saved.
+    max_sources = max(1, int(CFG.get("worker", {}).get("max_source_videos_per_cycle", 20)))
+    max_cycle_seconds = max(30, int(CFG.get("worker", {}).get("max_cycle_minutes", 135))) * 60
+    cycle_started = time.monotonic()
     for video in videos[:max_sources]:
+        if time.monotonic() - cycle_started >= max_cycle_seconds:
+            logging.info("Cycle time budget reached; remaining sources will be picked up next run.")
+            break
         try:
             process_video(video)
         except Exception as exc:
