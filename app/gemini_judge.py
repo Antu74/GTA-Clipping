@@ -16,7 +16,7 @@ if GEMINI_API_KEY:
         logging.warning("Gemini SDK unavailable: %s", exc)
 
 
-def _frames(video, candidate, n=8):
+def _frames(video, candidate, n=10):
     out = []
     start, end = float(candidate.start), float(candidate.end)
     if end <= start:
@@ -55,7 +55,7 @@ def judge(video, candidates, transcript):
         "Strongly prefer visible events with a clear payoff: crashes, unexpected NPC behavior, police chaos, stunts, glitches, fails, close calls, surprising discoveries, funny reactions tied to gameplay, impressive gameplay, or unusual scenes. Prefer a moment that would make a viewer stop scrolling and understand why it is interesting without the full video.",
         "Do NOT choose a moment just because the streamer says 'insane', 'no way', 'bro', laughs, or gets excited. The gameplay itself must contain something worth watching.",
         "Look at the supplied frames AND transcript. Do not assume that a keyword means something interesting happened. Penalize ordinary driving, walking, menus, setup, routine mission progress, explanations, repetitive combat, and filler conversation.",
-        "Return ONLY JSON with: best_index (0-based), confidence (0-10), category, reason, reject_indices.",
+        "Return ONLY JSON with: best_index (0-based), confidence (0-10), event_score (0-10), boring (true/false), category, reason, reject_indices.",
         "Category must be one of: funny, weird, strange, chaotic, glitch, beautiful, trick, stunt, clutch, fail, police_chase, rage, troll, speedrun, jumpscare, easter_egg, cinematic, epic.",
     ]
 
@@ -107,8 +107,14 @@ def judge(video, candidates, transcript):
             "confidence": float(data.get("confidence", 0)),
             "category": str(data.get("category", candidates[idx].category)),
             "reason": str(data.get("reason", candidates[idx].reason)),
+            "event_score": float(data.get("event_score", data.get("confidence", 0))),
+            "boring": bool(data.get("boring", False)),
             "reject_indices": [int(x) for x in data.get("reject_indices", []) if str(x).lstrip("-").isdigit()],
-            "reject": float(data.get("confidence", 0)) < float(CFG.get("detector", {}).get("gemini_min_confidence", 6.5)),
+            "reject": (
+                bool(data.get("boring", False))
+                or float(data.get("confidence", 0)) < float(CFG.get("detector", {}).get("gemini_min_confidence", 7.0))
+                or float(data.get("event_score", data.get("confidence", 0))) < float(CFG.get("detector", {}).get("gemini_min_event_score", 7.0))
+            ),
         }
     except Exception as exc:
         logging.warning("Gemini judge failed; using local detector: %s", exc)
