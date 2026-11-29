@@ -225,6 +225,8 @@ def _select_windows(cues, duration, is_stream, categories, heatmap=None):
                 "end": end,
                 "score": combined_score,
                 "reason": reason,
+                "heatmap_center": center,
+                "heatmap_value": value,
                 "captions": [
                     {
                         "start": max(0.0, float(c["start"]) - start),
@@ -482,13 +484,19 @@ def prepare_sections(video, categories):
 
     is_stream = video.get("source_type") == "live_replay"
 
+    heatmap = info.get("heatmap") or []
+    logging.info(
+        "YouTube Most Replayed heatmap: %d engagement points available for %s",
+        len(heatmap), video["title"]
+    )
+
     return (
         _select_windows(
             cues,
             duration,
             is_stream,
             categories,
-            heatmap=info.get("heatmap")
+            heatmap=heatmap
         ),
         "ok"
     )
