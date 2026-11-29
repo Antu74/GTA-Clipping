@@ -57,7 +57,7 @@ sources:
   include_videos: true
   include_live_replays: true
   include_active_live: false
-  lookback_per_channel: 10
+  lookback_per_channel: 6
 download:
   max_height: 720
   video_section_seconds: 40
@@ -65,7 +65,7 @@ download:
 clip:
   min_seconds: 10
   max_seconds: 40
-  clips_per_video: 3
+  clips_per_video: 5
   stream_output_seconds: 240
   video_output_seconds: 40
   moment_min_seconds: 12
@@ -78,9 +78,10 @@ clip:
   video_crf: 23
 worker:
   poll_minutes: 360
-  max_source_videos_per_cycle: 6
+  max_source_videos_per_cycle: 20
+  max_cycle_minutes: 135
 detector:
-  whisper_model: base
+  whisper_model: tiny
   min_text_signal: 2.0
   min_candidate_score: 5.0
   caption_seed_score: 2.4
@@ -90,11 +91,11 @@ detector:
   sample_fps: 1
   semantic_enabled: false
   gemini_model: gemini-2.5-flash
-  gemini_max_candidates: 3
-  gemini_min_confidence: 6.5
+  gemini_max_candidates: 5
+  gemini_min_confidence: 7.0
   gemini_enabled: true
   semantic_sample_frames: 3
-  motion_sample_seconds: 4
+  motion_sample_seconds: 8
   visual_ai_enabled: false
 storage:
   keep_downloads: true
