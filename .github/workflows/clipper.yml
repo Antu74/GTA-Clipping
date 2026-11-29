@@ -59,9 +59,18 @@ jobs:
             exit 1
           fi
 
-      - name: Test YouTube captions
+      - name: Test YouTube cookies and captions
         run: |
-          docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --write-auto-subs --sub-langs "en.*" --skip-download "https://www.youtube.com/watch?v=XvR_iUsbV00"
+          set -o pipefail
+          output=$(docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --write-auto-subs --sub-langs "en.*" --skip-download "https://www.youtube.com/watch?v=XvR_iUsbV00" 2>&1) || {
+            echo "$output"
+            exit 1
+          }
+          echo "$output"
+          if echo "$output" | grep -qi "cookies are no longer valid\|cookies.*rotated"; then
+            echo "ERROR: YouTube cookies are invalid/rotated. Refresh the YOUTUBE_COOKIES GitHub secret before running the clipper again."
+            exit 1
+          fi
 
       - name: Run clipper once
         # Leave 30 minutes inside the 3-hour job for checkpointing and artifact upload.
