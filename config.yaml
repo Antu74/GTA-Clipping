@@ -37,7 +37,6 @@ channels:
 - id: UCxoKaKMzulp6sfQGOhNJnzQ
   name: JasonTheWeen
 
-
 # HINDI / INDIAN STREAMERS
 - id: UC0IWRLai-BAwci_e9MylNGw
   name: CarryisLive
@@ -90,7 +89,7 @@ detector:
   dedupe_gap_seconds: 20
   sample_fps: 1
   semantic_enabled: false
-  gemini_model: gemini-2.5-flash
+  gemini_model: gemini-3.8-flash
   gemini_max_candidates: 5
   gemini_min_confidence: 7.0
   gemini_min_event_score: 7.0
