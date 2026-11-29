@@ -91,6 +91,30 @@ def process_video(video):
                 "Analyzing section %d/%d (%.1f minutes)", index, len(windows), section_duration / 60
             )
             candidates, transcript = analyze(section, transcript_hint=window.get("captions"))
+
+            # If YouTube supplied a Most Replayed peak, make that exact viewer-
+            # engagement peak a first-class candidate. This prevents the local
+            # speech/motion detector from replacing a proven audience-interest
+            # signal with a boring keyword match.
+            if window.get("heatmap_center") is not None:
+                center = float(window["heatmap_center"]) - float(window["start"])
+                target = 35.0
+                start = max(0.0, center - target / 2.0)
+                end = min(section_duration, start + target)
+                if end - start < target:
+                    start = max(0.0, end - target)
+                heat_candidate = Segment(
+                    start=start,
+                    end=end,
+                    category="epic",
+                    score=20.0 + float(window.get("heatmap_value", 0.0)) * 10.0,
+                    reason=f"YouTube Most Replayed peak (engagement={float(window.get('heatmap_value', 0.0)):.2f})",
+                )
+                candidates = [heat_candidate] + [
+                    c for c in candidates
+                    if abs(((c.start + c.end) / 2.0) - center) > 20.0
+                ]
+
             if not candidates:
                 logging.info("Section %d had no high-confidence moments; discarding it.", index)
                 continue
