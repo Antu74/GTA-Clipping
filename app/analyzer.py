@@ -247,15 +247,19 @@ def dedupe(candidates):
     return chosen
 
 
-def analyze(path):
+def analyze(path, transcript_hint=None):
     duration = float(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
         "-of", "default=noprint_wrappers=1:nokey=1", str(path)
     ], text=True).strip())
 
-    logging.info('Analysing %.1f-minute selected section: Whisper speech recognition', duration / 60)
-    transcript = transcribe(path)
-    logging.info('Speech recognition complete: %d transcript segments', len(transcript))
+    if transcript_hint:
+        transcript = transcript_hint
+        logging.info('Using YouTube captions for selected section: %d transcript segments (fast path)', len(transcript))
+    else:
+        logging.info('Analysing %.1f-minute selected section: Whisper speech recognition', duration / 60)
+        transcript = transcribe(path)
+        logging.info('Speech recognition complete: %d transcript segments', len(transcript))
     logging.info('Analysing audio reaction spikes')
     audio = rms_spikes(path)
     logging.info('Audio analysis complete: %d spikes', len(audio))
