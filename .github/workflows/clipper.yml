@@ -31,7 +31,6 @@ jobs:
           path: models
           key: whisper-model-base-v1
 
-      
       - name: Create environment file
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
@@ -40,7 +39,7 @@ jobs:
         run: |
           mkdir -p data models
           touch data/state.sqlite3
-          printf 'YOUTUBE_API_KEY=%s\nGEMINI_API_KEY=%s\nGEMINI_MODEL=gemini-2.5-flash\nPOLL_MINUTES=360\nYOUTUBE_COOKIES_FILE=/app/data/cookies.txt\n' "$YOUTUBE_API_KEY" "$GEMINI_API_KEY" > .env
+          printf 'YOUTUBE_API_KEY=%s\nGEMINI_API_KEY=%s\nGEMINI_MODEL=gemini-3.8-flash\nPOLL_MINUTES=360\nYOUTUBE_COOKIES_FILE=/app/data/cookies.txt\n' "$YOUTUBE_API_KEY" "$GEMINI_API_KEY" > .env
           printf '%s' "$YOUTUBE_COOKIES" > data/cookies.txt
 
       - name: Build Docker image
@@ -55,7 +54,7 @@ jobs:
             echo "First line:"
             head -n 1 data/cookies.txt
           else
-            echo "ERROR: Cookie file is missing or empty."
+            echo "ERROR: YouTube cookies are missing or empty."
             exit 1
           fi
 
