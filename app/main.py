@@ -59,7 +59,7 @@ def _context_segment(candidate, section_duration, is_stream):
 
 def process_video(video):
     if not db.begin_attempt(video):
-        logging.info("Already checked; skipping permanently: %s | %s", video["channel_name"], video["title"])
+        logging.info("Already processed; skipping: %s | %s", video["channel_name"], video["title"])
         return
 
     logging.info(
@@ -163,15 +163,18 @@ def process_video(video):
                 format_timestamp(float(window["start"]) + export_segment.start),
                 format_timestamp(float(window["start"]) + export_segment.end),
             )
-        except Exception:
+        except Exception as exc:
             logging.exception("Selected section %d failed for %s; continuing", index, video["id"])
+            # Section-level failures are temporary/partial failures. Keep the
+            # source eligible for a later retry unless another section succeeds.
+            continue
         finally:
             if temp_dir:
                 shutil.rmtree(temp_dir, ignore_errors=True)
 
     if created == 0:
-        db.update_attempt(video["id"], "no_clips", "No high-confidence moment survived analysis")
-        logging.info("No suitable moments found for %s", video["title"])
+        db.update_attempt(video["id"], "failed", "No clips were created; source will be eligible for a later retry")
+        logging.info("No suitable moments found for %s; leaving source retryable", video["title"])
         return
 
     db.mark_video(video)
@@ -196,8 +199,11 @@ def cycle():
         try:
             process_video(video)
         except Exception as exc:
+            # Do not permanently consume a source because of a transient
+            # downloader/FFmpeg/Gemini/programming failure. The attempt row
+            # remains as a record, but begin_attempt() can retry it next cycle.
             db.update_attempt(video["id"], "failed", str(exc)[:1000])
-            logging.exception("Failed source (recorded; will not retry automatically): %s", video["url"])
+            logging.exception("Failed source (recorded; will retry on a later cycle): %s", video["url"])
 
 
 if __name__ == "__main__":
