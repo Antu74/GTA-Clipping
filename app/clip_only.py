@@ -240,6 +240,8 @@ def _select_windows(cues, duration, is_stream, categories, heatmap=None):
             if len(heat_candidates) >= count * 2:
                 break
 
+    scored = []
+
     for cue in cues:
         score, hits = _cue_score(cue["text"], categories)
 
@@ -347,14 +349,16 @@ def _select_windows(cues, duration, is_stream, categories, heatmap=None):
 
         # Carry the already-downloaded YouTube captions into the selected
         # window so the analyzer can skip a second Whisper transcription.
+        item_start = float(item["start"])
+        item_end = float(item["end"])
         item["captions"] = [
             {
-                "start": max(0.0, float(c["start"]) - start),
-                "end": max(0.0, float(c["end"]) - start),
+                "start": max(0.0, float(c["start"]) - item_start),
+                "end": max(0.0, float(c["end"]) - item_start),
                 "text": c["text"],
             }
             for c in cues
-            if c["end"] >= start and c["start"] <= end
+            if c["end"] >= item_start and c["start"] <= item_end
         ]
         selected.append(item)
 
