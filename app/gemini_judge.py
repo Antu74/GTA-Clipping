@@ -16,7 +16,8 @@ if GEMINI_API_KEY:
         logging.warning("Gemini SDK unavailable: %s", exc)
 
 
-def _frames(video, candidate, n=10):
+def _frames(video, candidate, n=5):
+    """Extract a small, evenly spaced visual storyboard for one candidate."""
     out = []
     start, end = float(candidate.start), float(candidate.end)
     if end <= start:
@@ -34,51 +35,57 @@ def _frames(video, candidate, n=10):
                 if p.exists() and p.stat().st_size > 0:
                     out.append((t, p.read_bytes()))
             except (subprocess.CalledProcessError, OSError) as exc:
-                # A single bad timestamp (often at a section boundary) must not
-                # abort the entire Gemini review. Continue with other frames.
                 logging.debug("Skipping unextractable Gemini frame at %.3fs: %s", t, exc)
-                continue
     return out
 
 
-def judge(video, candidates, transcript):
-    """Use one Gemini call to reject filler and rank a small set of local candidates.
-
-    The API is optional. Without GEMINI_API_KEY the local detector remains the fallback.
-    """
-    if not _client or not candidates:
+def judge(items):
+    """Compare moments from one source video in a single multimodal Gemini request."""
+    if not items:
+        return None
+    if not _client:
         return None
 
-    model = GEMINI_MODEL
-    max_candidates = min(len(candidates), int(CFG.get("detector", {}).get("gemini_max_candidates", 5)))
-    candidates = candidates[:max_candidates]
+    max_candidates = max(1, int(CFG.get("detector", {}).get("gemini_max_candidates", 10)))
+    items = items[:max_candidates]
+    max_selected = max(1, int(CFG.get("clip", {}).get("clips_per_video", 5)))
+    min_conf = float(CFG.get("detector", {}).get("gemini_min_confidence", 7.0))
+    min_event = float(CFG.get("detector", {}).get("gemini_min_event_score", 7.0))
+
+    prompt = [
+        "You are a strict senior editor selecting GTA gameplay highlights for a short-form channel.",
+        "Compare all candidates and approve up to " + str(max_selected) + " genuinely entertaining, distinct moments. Return fewer if fewer deserve publication.",
+        "A clip must show a concrete, visible or clearly audible event with a setup and payoff. It must be understandable without the full source video.",
+        "Strongly prefer unexpected NPC behavior, funny physics, crashes, near misses, police chaos, stunts, glitches, fails, clutch escapes, surprising discoveries, rare interactions, impressive gameplay, or a visually spectacular scene.",
+        "Reject ordinary driving, walking, menus, routine missions, repetitive combat, travel between objectives, setup, explanations, filler conversation, and generic streamer reactions without an interesting gameplay event.",
+        "Never infer an event from a keyword, loud voice, laugh, title, or Most Replayed peak alone. Verify it in the supplied sequence of frames and transcript.",
+        "Most Replayed is only a prioritization hint, not proof of quality. A peak with boring visuals must be rejected.",
+        "Avoid selecting overlapping or near-duplicate moments. Prefer different events and maximize variety.",
+        "Return ONLY valid JSON with selected_indices (array of candidate indices, strongest first) and results (object keyed by candidate index; each value has confidence 0-10, event_score 0-10, boring boolean, category, reason).",
+        "Only approve candidates with confidence >= " + str(min_conf) + " and event_score >= " + str(min_event) + ".",
+        "Allowed categories: funny, weird, strange, chaotic, glitch, beautiful, trick, stunt, clutch, fail, police_chase, rage, troll, speedrun, jumpscare, easter_egg, cinematic, epic.",
+    ]
 
     parts = []
     extracted_frames = 0
-    prompt = [
-        "You are the final editor for a GTA gameplay highlight channel.",
-        "Your job is to reject boring gameplay and identify the ONE strongest genuinely watchable moment for a short-form GTA highlights channel.",
-        "Do NOT reward ordinary driving, walking, menu navigation, routine missions, normal conversation, introductions, explanations, or generic streamer talk.",
-        "Strongly prefer visible events with a clear payoff: crashes, unexpected NPC behavior, police chaos, stunts, glitches, fails, close calls, surprising discoveries, funny reactions tied to gameplay, impressive gameplay, or unusual scenes. Prefer a moment that would make a viewer stop scrolling and understand why it is interesting without the full video.",
-        "Do NOT choose a moment just because the streamer says 'insane', 'no way', 'bro', laughs, or gets excited. The gameplay itself must contain something worth watching.",
-        "Look at the supplied frames AND transcript. Do not assume that a keyword means something interesting happened. Penalize ordinary driving, walking, menus, setup, routine mission progress, explanations, repetitive combat, and filler conversation.",
-        "Return ONLY JSON with: best_index (0-based), confidence (0-10), event_score (0-10), boring (true/false), category, reason, reject_indices.",
-        "Category must be one of: funny, weird, strange, chaotic, glitch, beautiful, trick, stunt, clutch, fail, police_chase, rage, troll, speedrun, jumpscare, easter_egg, cinematic, epic.",
-    ]
-
-    for i, c in enumerate(candidates):
+    for i, item in enumerate(items):
+        candidate = item["candidate"]
+        transcript = item["transcript"]
         text = " ".join(
             s["text"] for s in transcript
-            if s["end"] >= c.start and s["start"] <= c.end
-        )[:1800]
+            if s["end"] >= candidate.start and s["start"] <= candidate.end
+        )[:1200]
         prompt.append(
-            f"\nCANDIDATE {i}: local time {c.start:.1f}-{c.end:.1f}s; detector score {c.score:.2f}; "
-            f"detector reason: {c.reason}; transcript: {text or '[no speech]'}"
+            f"CANDIDATE {i}: source timestamp "
+            f"{float(item.get('source_offset', 0)) + candidate.start:.1f}-"
+            f"{float(item.get('source_offset', 0)) + candidate.end:.1f}s; "
+            f"local detector score {candidate.score:.2f}; reason: {candidate.reason}; "
+            f"transcript: {text or '[no speech]'}"
         )
-        frames = _frames(video, c, n=8)
+        frames = _frames(item["video"], candidate, n=5)
         extracted_frames += len(frames)
         for j, (t, data) in enumerate(frames):
-            parts.append({"type": "text", "text": f"Candidate {i}, frame {j}, timestamp {t:.1f}s"})
+            parts.append({"type": "text", "text": f"Candidate {i}, frame {j}, source timestamp {float(item.get('source_offset', 0)) + t:.1f}s"})
             parts.append({
                 "type": "image",
                 "data": base64.b64encode(data).decode("ascii"),
@@ -86,8 +93,8 @@ def judge(video, candidates, transcript):
             })
 
     if extracted_frames == 0:
-        logging.warning("Gemini judge skipped: FFmpeg could not extract any candidate frames; using local detector")
-        return None
+        logging.error("Gemini review failed: no candidate frames could be extracted")
+        return {"selected_indices": [], "results": {}, "error": True}
 
     parts.insert(0, {"type": "text", "text": "\n".join(prompt)})
     try:
@@ -102,32 +109,54 @@ def judge(video, candidates, transcript):
                     mime_type=part["mime_type"],
                 ))
         response = _client.models.generate_content(
-            model=model,
+            model=GEMINI_MODEL,
             contents=[types.Content(role="user", parts=gemini_parts)],
             config=types.GenerateContentConfig(
                 temperature=0,
                 response_mime_type="application/json",
             ),
         )
-        raw = response.text or "{}"
-        data = json.loads(raw)
-        idx = int(data.get("best_index", 0))
-        if idx < 0 or idx >= len(candidates):
-            idx = 0
-        return {
-            "index": idx,
-            "confidence": float(data.get("confidence", 0)),
-            "category": str(data.get("category", candidates[idx].category)),
-            "reason": str(data.get("reason", candidates[idx].reason)),
-            "event_score": float(data.get("event_score", data.get("confidence", 0))),
-            "boring": bool(data.get("boring", False)),
-            "reject_indices": [int(x) for x in data.get("reject_indices", []) if str(x).lstrip("-").isdigit()],
-            "reject": (
-                bool(data.get("boring", False))
-                or float(data.get("confidence", 0)) < float(CFG.get("detector", {}).get("gemini_min_confidence", 7.0))
-                or float(data.get("event_score", data.get("confidence", 0))) < float(CFG.get("detector", {}).get("gemini_min_event_score", 7.0))
-            ),
-        }
+        data = json.loads(response.text or "{}")
+        raw_results = data.get("results", {})
+        results = {}
+        for key, value in raw_results.items():
+            try:
+                idx = int(key)
+                confidence = float(value.get("confidence", 0))
+                event_score = float(value.get("event_score", 0))
+                if 0 <= idx < len(items):
+                    results[str(idx)] = {
+                        "confidence": confidence,
+                        "event_score": event_score,
+                        "category": str(value.get("category", items[idx]["candidate"].category)),
+                        "reason": str(value.get("reason", items[idx]["candidate"].reason)),
+                    }
+            except (TypeError, ValueError, AttributeError):
+                continue
+
+        selected = []
+        for raw_idx in data.get("selected_indices", []):
+            try:
+                idx = int(raw_idx)
+            except (TypeError, ValueError):
+                continue
+            result = results.get(str(idx))
+            if (
+                0 <= idx < len(items)
+                and result
+                and result["confidence"] >= min_conf
+                and result["event_score"] >= min_event
+                and idx not in selected
+            ):
+                selected.append(idx)
+            if len(selected) >= max_selected:
+                break
+
+        logging.info(
+            "Gemini approved %d/%d candidates (minimum confidence %.1f, event score %.1f)",
+            len(selected), len(items), min_conf, min_event
+        )
+        return {"selected_indices": selected, "results": results, "error": False}
     except Exception as exc:
-        logging.warning("Gemini judge failed; using local detector: %s", exc)
-        return None
+        logging.exception("Gemini video-level review failed: %s", exc)
+        return {"selected_indices": [], "results": {}, "error": True}
