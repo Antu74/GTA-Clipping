@@ -90,10 +90,11 @@ detector:
   sample_fps: 1
   semantic_enabled: false
   gemini_model: gemini-3.8-flash
-  gemini_max_candidates: 5
+  gemini_max_candidates: 10
   gemini_min_confidence: 7.0
   gemini_min_event_score: 7.0
   gemini_enabled: true
+  gemini_frames_per_candidate: 5
   semantic_sample_frames: 3
   motion_sample_seconds: 8
   visual_ai_enabled: false
