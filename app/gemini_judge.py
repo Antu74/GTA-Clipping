@@ -82,7 +82,7 @@ def judge(items):
             f"local detector score {candidate.score:.2f}; reason: {candidate.reason}; "
             f"transcript: {text or '[no speech]'}"
         )
-        frames = _frames(item["video"], candidate, n=5)
+        frames = _frames(item["video"], candidate, n=4)
         extracted_frames += len(frames)
         for j, (t, data) in enumerate(frames):
             parts.append({"type": "text", "text": f"Candidate {i}, frame {j}, source timestamp {float(item.get('source_offset', 0)) + t:.1f}s"})
