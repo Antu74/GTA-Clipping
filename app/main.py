@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 
-from .settings import POLL_MINUTES, CFG
+from .settings import POLL_MINUTES, CFG, GEMINI_API_KEY
 from . import db
 from .youtube import configured_videos
 from .clip_only import prepare_sections, download_section
@@ -73,112 +73,179 @@ def process_video(video):
         db.update_attempt(video["id"], "no_captions", "No usable captions; full source was not downloaded")
         return
     if not windows:
-        db.update_attempt(video["id"], "no_moments", "No caption seed windows passed the event-signal threshold")
+        db.update_attempt(video["id"], "no_moments", "No caption/heatmap windows passed the event-signal threshold")
         return
 
-    created = 0
     is_stream = video.get("source_type") == "live_replay"
     max_clips = max(1, int(CFG.get("clip", {}).get("clips_per_video", 5)))
+    max_candidates = max(max_clips, int(CFG.get("detector", {}).get("gemini_max_candidates", 10)))
+    sections = []
+    review_items = []
 
-    for index, window in enumerate(windows, 1):
-        if created >= max_clips:
-            break
-        temp_dir = None
-        try:
-            section, temp_dir = download_section(video, window["start"], window["end"], index)
-            section_duration = media_duration(section)
-            logging.info(
-                "Analyzing section %d/%d (%.1f minutes)", index, len(windows), section_duration / 60
-            )
-            candidates, transcript = analyze(section, transcript_hint=window.get("captions"))
-
-            # If YouTube supplied a Most Replayed peak, make that exact viewer-
-            # engagement peak a first-class candidate. This prevents the local
-            # speech/motion detector from replacing a proven audience-interest
-            # signal with a boring keyword match.
-            if window.get("heatmap_center") is not None:
-                center = float(window["heatmap_center"]) - float(window["start"])
-                target = 35.0
-                start = max(0.0, center - target / 2.0)
-                end = min(section_duration, start + target)
-                if end - start < target:
-                    start = max(0.0, end - target)
-                heat_candidate = Segment(
-                    start=start,
-                    end=end,
-                    category="epic",
-                    score=20.0 + float(window.get("heatmap_value", 0.0)) * 10.0,
-                    reason=f"YouTube Most Replayed peak (engagement={float(window.get('heatmap_value', 0.0)):.2f})",
+    try:
+        # Download and locally screen the selected windows first. Keep each
+        # section available until one single video-level Gemini review finishes.
+        for index, window in enumerate(windows, 1):
+            temp_dir = None
+            try:
+                section, temp_dir = download_section(video, window["start"], window["end"], index)
+                section_duration = media_duration(section)
+                logging.info(
+                    "Screening section %d/%d (%.1f minutes)",
+                    index, len(windows), section_duration / 60
                 )
-                candidates = [heat_candidate] + [
-                    c for c in candidates
-                    if abs(((c.start + c.end) / 2.0) - center) > 20.0
-                ]
+                candidates, transcript = analyze(section, transcript_hint=window.get("captions"))
 
-            if not candidates:
-                logging.info("Section %d had no high-confidence moments; discarding it.", index)
+                if window.get("heatmap_center") is not None:
+                    center = float(window["heatmap_center"]) - float(window["start"])
+                    target = 35.0
+                    start = max(0.0, center - target / 2.0)
+                    end = min(section_duration, start + target)
+                    if end - start < target:
+                        start = max(0.0, end - target)
+                    candidates.append(Segment(
+                        start=start,
+                        end=end,
+                        category="epic",
+                        score=20.0 + float(window.get("heatmap_value", 0.0)) * 10.0,
+                        reason=f"YouTube Most Replayed peak (engagement={float(window.get('heatmap_value', 0.0)):.2f})",
+                    ))
+
+                # Keep up to two distinct local candidates per section. Gemini
+                # then compares candidates across the whole source video.
+                local = sorted(candidates, key=lambda c: c.score, reverse=True)
+                distinct = []
+                for candidate in local:
+                    center = (candidate.start + candidate.end) / 2.0
+                    if any(abs(center - (x.start + x.end) / 2.0) < 18 for x in distinct):
+                        continue
+                    distinct.append(candidate)
+                    if len(distinct) >= 2:
+                        break
+
+                sections.append({
+                    "path": section,
+                    "temp_dir": temp_dir,
+                    "duration": section_duration,
+                    "window": window,
+                    "transcript": transcript,
+                })
+                temp_dir = None  # ownership transferred to sections
+
+                for candidate in distinct:
+                    review_items.append({
+                        "video": section,
+                        "candidate": candidate,
+                        "transcript": transcript,
+                        "source_offset": float(window["start"]),
+                        "section_duration": section_duration,
+                        "window_reason": window.get("reason", ""),
+                    })
+            except Exception:
+                logging.exception("Section %d failed during screening for %s", index, video["id"])
+            finally:
+                if temp_dir:
+                    shutil.rmtree(temp_dir, ignore_errors=True)
+
+        if not review_items:
+            db.update_attempt(video["id"], "failed", "No candidate moments survived local screening; source remains retryable")
+            logging.info("No candidates to review for %s", video["title"])
+            return
+
+        # One multimodal Gemini request compares candidates from all downloaded
+        # sections. It returns several independently approved moments, not just
+        # one winner per section.
+        review_items = sorted(
+            review_items,
+            key=lambda item: item["candidate"].score,
+            reverse=True
+        )[:max_candidates]
+
+        logging.info(
+            "Video-level review: sending %d candidates from %d sections to Gemini in one request",
+            len(review_items), len(sections)
+        )
+        gemini = gemini_judge(review_items)
+
+        if gemini is not None:
+            if gemini.get("error"):
+                db.update_attempt(video["id"], "failed", "Gemini review failed; no clips exported to avoid unverified selections")
+                logging.error("Gemini review failed; refusing unverified clips for %s", video["title"])
+                return
+            selected_indices = gemini.get("selected_indices", [])
+            if not selected_indices:
+                db.update_attempt(video["id"], "no_clips", "Gemini rejected all candidates as insufficiently entertaining")
+                logging.info("Gemini rejected all candidates for %s", video["title"])
+                return
+        elif GEMINI_API_KEY:
+            db.update_attempt(video["id"], "failed", "Gemini was configured but unavailable; no unverified clips exported")
+            logging.error("Gemini unavailable; refusing unverified clips for %s", video["title"])
+            return
+        else:
+            # Explicit local-only fallback when no Gemini key is configured.
+            selected_indices = list(range(min(max_clips, len(review_items))))
+            logging.warning("GEMINI_API_KEY is absent; using local ranking fallback")
+
+        created = 0
+        for candidate_index in selected_indices:
+            if created >= max_clips:
+                break
+            if candidate_index < 0 or candidate_index >= len(review_items):
                 continue
 
-            # Local detector creates candidates; Gemini is the final editor when
-            # GEMINI_API_KEY is configured. It sees frames + transcript and can
-            # reject routine driving/talking that keyword heuristics cannot.
-            gemini = gemini_judge(section, candidates, transcript)
-            if gemini and gemini.get("reject"):
-                logging.info("Gemini rejected all candidates in section %d (confidence %.1f); discarding section.", index, gemini.get("confidence", 0))
-                continue
+            item = review_items[candidate_index]
+            candidate = item["candidate"]
+            section = item["video"]
+            transcript = item["transcript"]
+            text = transcript_for_window(transcript, candidate.start, candidate.end)
+
+            result = (gemini.get("results", {}).get(str(candidate_index), {}) if gemini else {})
+            category = result.get("category", candidate.category)
+            score = float(result.get("confidence", candidate.score))
+            reason = result.get("reason", candidate.reason)
             if gemini:
-                best = candidates[gemini["index"]]
-                best.category = gemini["category"]
-                best.score = gemini["confidence"]
-                best.reason = "Gemini visual/text judge: " + gemini["reason"]
-                logging.info("Gemini selected candidate %d/%d: %s", gemini["index"] + 1, len(candidates), gemini["reason"])
+                candidate.category = category
+                candidate.score = score
+                candidate.reason = "Gemini video-level review: " + reason
             else:
-                best = candidates[0]
+                category, score, reason = classify(section, candidate, text)
 
-            text = transcript_for_window(transcript, best.start, best.end)
-            category, score, reason = classify(section, best, text)
-            if gemini:
-                category, score, reason = best.category, best.score, best.reason
-            export_segment = _context_segment(best, section_duration, is_stream)
+            export_segment = _context_segment(candidate, item["section_duration"], is_stream)
             export_segment.category = category
             export_segment.score = score
-            export_segment.reason = f"{reason}; source section: {window.get('reason', '')}"
+            export_segment.reason = f"{reason}; source section: {item['window_reason']}"
 
             out, meta = make_clip(
                 section, video, export_segment, text,
-                source_offset=float(window["start"]),
+                source_offset=item["source_offset"],
             )
             db.add_clip(
                 video["id"],
-                float(window["start"]) + export_segment.start,
-                float(window["start"]) + export_segment.end,
+                item["source_offset"] + export_segment.start,
+                item["source_offset"] + export_segment.end,
                 category, score, str(out), str(meta),
             )
             created += 1
             logging.info(
-                "Created AI-centered clip %d/%d: %s | event=%s-%s | output=%s-%s",
+                "Created approved clip %d/%d: %s | event=%s-%s | output=%s-%s",
                 created, max_clips, out,
-                format_timestamp(float(window["start"]) + best.start),
-                format_timestamp(float(window["start"]) + best.end),
-                format_timestamp(float(window["start"]) + export_segment.start),
-                format_timestamp(float(window["start"]) + export_segment.end),
+                format_timestamp(item["source_offset"] + candidate.start),
+                format_timestamp(item["source_offset"] + candidate.end),
+                format_timestamp(item["source_offset"] + export_segment.start),
+                format_timestamp(item["source_offset"] + export_segment.end),
             )
-        except Exception as exc:
-            logging.exception("Selected section %d failed for %s; continuing", index, video["id"])
-            # Section-level failures are temporary/partial failures. Keep the
-            # source eligible for a later retry unless another section succeeds.
-            continue
-        finally:
-            if temp_dir:
-                shutil.rmtree(temp_dir, ignore_errors=True)
 
-    if created == 0:
-        db.update_attempt(video["id"], "failed", "No clips were created; source will be eligible for a later retry")
-        logging.info("No suitable moments found for %s; leaving source retryable", video["title"])
-        return
+        if created == 0:
+            db.update_attempt(video["id"], "no_clips", "No candidate passed the final quality review")
+            return
 
-    db.mark_video(video)
-    logging.info("Finished %s | %s | clips=%d", video["channel_name"], video["title"], created)
+        db.mark_video(video)
+        logging.info("Finished %s | %s | clips=%d", video["channel_name"], video["title"], created)
+    finally:
+        for section in sections:
+            if section.get("temp_dir"):
+                shutil.rmtree(section["temp_dir"], ignore_errors=True)
+
 
 def cycle():
     videos = configured_videos()
@@ -187,8 +254,6 @@ def cycle():
         return
     logging.info("Discovered %d eligible sources across all configured creators", len(videos))
 
-    # Work in creator-interleaved priority order. We stop before the GitHub
-    # Actions step timeout so the database/artifacts have time to be saved.
     max_sources = max(1, int(CFG.get("worker", {}).get("max_source_videos_per_cycle", 20)))
     max_cycle_seconds = max(30, int(CFG.get("worker", {}).get("max_cycle_minutes", 135))) * 60
     cycle_started = time.monotonic()
@@ -199,9 +264,6 @@ def cycle():
         try:
             process_video(video)
         except Exception as exc:
-            # Do not permanently consume a source because of a transient
-            # downloader/FFmpeg/Gemini/programming failure. The attempt row
-            # remains as a record, but begin_attempt() can retry it next cycle.
             db.update_attempt(video["id"], "failed", str(exc)[:1000])
             logging.exception("Failed source (recorded; will retry on a later cycle): %s", video["url"])
 
