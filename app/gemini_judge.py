@@ -3,6 +3,7 @@ import json
 import logging
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from .settings import CFG, GEMINI_API_KEY, GEMINI_MODEL
@@ -108,14 +109,40 @@ def judge(items):
                     data=base64.b64decode(part["data"]),
                     mime_type=part["mime_type"],
                 ))
-        response = _client.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=[types.Content(role="user", parts=gemini_parts)],
-            config=types.GenerateContentConfig(
-                temperature=0,
-                response_mime_type="application/json",
-            ),
+        request_content = [types.Content(role="user", parts=gemini_parts)]
+        request_config = types.GenerateContentConfig(
+            temperature=0,
+            response_mime_type="application/json",
         )
+
+        # Gemini can return transient 429/5xx capacity errors. Retry the same
+        # fully prepared request without re-extracting frames or weakening review.
+        retry_delays = CFG.get("detector", {}).get("gemini_retry_delays_seconds", [20, 45, 90])
+        response = None
+        for attempt in range(len(retry_delays) + 1):
+            try:
+                response = _client.models.generate_content(
+                    model=GEMINI_MODEL,
+                    contents=request_content,
+                    config=request_config,
+                )
+                break
+            except Exception as request_exc:
+                status = (
+                    getattr(request_exc, "code", None)
+                    or getattr(request_exc, "status_code", None)
+                )
+                if status not in (429, 500, 502, 503, 504) or attempt >= len(retry_delays):
+                    raise
+                delay = max(1, int(retry_delays[attempt]))
+                logging.warning(
+                    "Gemini returned transient HTTP %s (attempt %d/%d); retrying in %ds",
+                    status, attempt + 1, len(retry_delays) + 1, delay
+                )
+                time.sleep(delay)
+
+        if response is None:
+            raise RuntimeError("Gemini returned no response after retry attempts")
         data = json.loads(response.text or "{}")
         raw_results = data.get("results", {})
         results = {}
