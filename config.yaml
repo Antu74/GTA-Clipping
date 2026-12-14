@@ -47,11 +47,8 @@ channels:
 - id: UC7Q7pl0z0MrdayvmAnchlJQ
   name: MortaL
 
-# Games the clipper is allowed to discover across the configured creators.
-# Matching is against each video's title and description.
+# Allowed games; matching is against each video's title and description.
 games:
-- Grand Theft Auto VI
-- GTA 6
 - Grand Theft Auto V
 - GTA V
 - GTA Online
@@ -63,29 +60,9 @@ games:
 - Valorant
 - Counter-Strike 2
 - CS2
-- PUBG
-- BGMI
-- Call of Duty
-- Warzone
-- Apex Legends
-- Rocket League
-- Elden Ring
-- FiveM
-- Among Us
-- Lethal Company
-- Phasmophobia
-- Marvel Rivals
-- Overwatch 2
 - Resident Evil
 - Cyberpunk 2077
-- Forza Horizon
-- EA Sports FC
-- WWE 2K
 keywords:
-- gta 6
-- gta vi
-- grand theft auto 6
-- grand theft auto vi
 - grand theft auto v
 - gta v
 - gta online
@@ -97,24 +74,8 @@ keywords:
 - valorant
 - counter-strike 2
 - cs2
-- pubg
-- bgmi
-- call of duty
-- warzone
-- apex legends
-- rocket league
-- elden ring
-- fivem
-- among us
-- lethal company
-- phasmophobia
-- marvel rivals
-- overwatch 2
 - resident evil
 - cyberpunk 2077
-- forza horizon
-- ea sports fc
-- wwe 2k
 sources:
   include_videos: true
   include_live_replays: true
