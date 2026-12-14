@@ -22,25 +22,56 @@ def _frames(video, candidate, n=4):
     start, end = float(candidate.start), float(candidate.end)
     if end <= start:
         return out
+
     with tempfile.TemporaryDirectory(prefix="gemini_frames_") as td:
         td = Path(td)
-        for i in range(n):
-            t = start + (end - start) * (i / max(1, n - 1))
-            p = td / f"frame_{i}.jpg"
-            try:
-                subprocess.run([
-                    "ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(video),
-                    "-frames:v", "1", "-vf", "scale=640:-2", str(p)
-                ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                if p.exists() and p.stat().st_size > 0:
-                    out.append((t, p.read_bytes()))
-            except (subprocess.CalledProcessError, OSError) as exc:
-                # A single bad timestamp (often at a section boundary) must not
-                # abort the entire Gemini review. Continue with other frames.
-                logging.debug("Skipping unextractable Gemini frame at %.3fs: %s", t, exc)
-                continue
-    return out
+        times = [
+            start + (end - start) * (i / max(1, n - 1))
+            for i in range(n)
+        ]
+        paths = [td / f"frame_{i}.jpg" for i in range(n)]
 
+        # Open the source once per requested timestamp, but run FFmpeg only
+        # once for the whole candidate. Input-side seeking keeps each seek fast.
+        command = ["ffmpeg", "-y", "-loglevel", "error"]
+        for timestamp in times:
+            command.extend(["-ss", f"{timestamp:.3f}", "-i", str(video)])
+        for index, path in enumerate(paths):
+            command.extend([
+                "-map", f"{index}:v:0",
+                "-frames:v", "1",
+                "-vf", "scale=640:-2",
+                str(path),
+            ])
+
+        try:
+            subprocess.run(
+                command,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except (subprocess.CalledProcessError, OSError) as exc:
+            logging.debug("Batch frame extraction failed; using individual seeks: %s", exc)
+
+        # Keep every successfully extracted frame. If a batch output is
+        # missing, retry only that timestamp with the previous single-frame
+        # method so one bad frame cannot discard the candidate.
+        for index, (timestamp, path) in enumerate(zip(times, paths)):
+            if not path.exists() or path.stat().st_size == 0:
+                try:
+                    subprocess.run([
+                        "ffmpeg", "-y", "-loglevel", "error",
+                        "-ss", f"{timestamp:.3f}", "-i", str(video),
+                        "-frames:v", "1", "-vf", "scale=640:-2", str(path)
+                    ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except (subprocess.CalledProcessError, OSError) as exc:
+                    logging.debug("Skipping unextractable Gemini frame at %.3fs: %s", timestamp, exc)
+                    continue
+            if path.exists() and path.stat().st_size > 0:
+                out.append((timestamp, path.read_bytes()))
+
+    return out
 
 def judge(video, candidates, transcript):
     """Use one Gemini call to reject filler and rank a small set of local candidates.
