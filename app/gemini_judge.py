@@ -88,12 +88,13 @@ def judge(video, candidates, transcript):
     parts = []
     extracted_frames = 0
     prompt = [
-        "You are the final editor for a GTA gameplay highlight channel.",
-        "Your job is to reject boring gameplay and identify the ONE strongest genuinely watchable moment for a short-form GTA highlights channel.",
+        "You are the final editor for a multi-game gaming highlights channel.",
+        "Identify the ONE strongest genuinely watchable moment for a short-form gaming highlights channel, regardless of which game is being played.",
+        "Recognize game-specific moments across open-world games, sandbox games, shooters, battle royale, survival horror, sports, racing, and role-playing games. Judge what is visible in the supplied footage rather than assuming it is GTA.",
         "Do NOT reward ordinary driving, walking, menu navigation, routine missions, normal conversation, introductions, explanations, or generic streamer talk.",
-        "Strongly prefer visible events with a clear payoff: crashes, unexpected NPC behavior, police chaos, stunts, glitches, fails, close calls, surprising discoveries, funny reactions tied to gameplay, impressive gameplay, or unusual scenes. Prefer a moment that would make a viewer stop scrolling and understand why it is interesting without the full video.",
+        "Strongly prefer visible events with a clear payoff: unexpected physics or NPC behavior, builds and creations, rare discoveries, survival close calls, clutch plays, impressive skill, boss fights, escapes, funny fails, glitches, stunts, crashes, surprising twists, or unusual scenes. Prefer a moment that would make a viewer stop scrolling and understand why it is interesting without the full video.",
         "Do NOT choose a moment just because the streamer says 'insane', 'no way', 'bro', laughs, or gets excited. The gameplay itself must contain something worth watching.",
-        "Look at the supplied frames AND transcript. Do not assume that a keyword means something interesting happened. Penalize ordinary driving, walking, menus, setup, routine mission progress, explanations, repetitive combat, and filler conversation.",
+        "Look at the supplied frames AND transcript. Do not assume that a keyword means something interesting happened. Penalize ordinary travel, resource gathering, inventory or menu management, setup, routine mission progress, repetitive combat, explanations, and filler conversation unless an unusually interesting event is visible.",
         "Return ONLY JSON with: best_index (0-based), confidence (0-10), event_score (0-10), boring (true/false), category, reason, reject_indices.",
         "Category must be one of: funny, weird, strange, chaotic, glitch, beautiful, trick, stunt, clutch, fail, police_chase, rage, troll, speedrun, jumpscare, easter_egg, cinematic, epic.",
     ]
