@@ -1,11 +1,7 @@
 # Download only selected timestamp ranges; no full-source fallback.
 channels:
-- id: UCuWcjpKbIDAbZfHoru1toFg
-  name: GTA Series Videos
 - id: UCV6mNrW8CrmWtcxWfQXy11g
   name: DarkViperAU
-
-# ENGLISH STREAMERS
 - id: UCWsDFcIhY2DBi3GB5uykGXA
   name: IShowSpeed
 - id: UCMNEVbszv8ZyvSXoTn3yhpQ
@@ -49,9 +45,8 @@ channels:
 
 # Allowed games; matching is against each video's title and description.
 games:
-- Grand Theft Auto V
-- GTA V
-- GTA Online
+- Grand Theft Auto VI
+- GTA VI
 - Red Dead Redemption 2
 - RDR2
 - Minecraft
@@ -63,9 +58,8 @@ games:
 - Resident Evil
 - Cyberpunk 2077
 keywords:
-- grand theft auto v
-- gta v
-- gta online
+- grand theft auto vi
+- gta vi
 - red dead redemption 2
 - rdr2
 - minecraft
