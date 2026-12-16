@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 
-from .settings import POLL_MINUTES, CFG
+from .settings import POLL_MINUTES, CFG, GEMINI_API_KEY
 from . import db
 from .youtube import configured_videos
 from .clip_only import prepare_sections, download_section
@@ -123,6 +123,19 @@ def process_video(video):
             # GEMINI_API_KEY is configured. It sees frames + transcript and can
             # reject routine driving/talking that keyword heuristics cannot.
             gemini = gemini_judge(section, candidates, transcript)
+
+            # Quality gate: when Gemini is configured, never publish a clip
+            # using the heuristic-only fallback after a Gemini/API failure.
+            # Keyword/audio spikes can identify candidate moments, but cannot
+            # reliably confirm that the gameplay itself is worth watching.
+            if GEMINI_API_KEY and gemini is None:
+                logging.warning(
+                    "Gemini did not return a verdict for section %d; rejecting this section "
+                    "instead of using the local-only fallback. It can be retried next run.",
+                    index,
+                )
+                continue
+
             if gemini and gemini.get("reject"):
                 logging.info("Gemini rejected all candidates in section %d (confidence %.1f); discarding section.", index, gemini.get("confidence", 0))
                 continue
