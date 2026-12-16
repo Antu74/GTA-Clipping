@@ -73,8 +73,28 @@ jobs:
 
       - name: Run clipper once
         # Leave 30 minutes inside the 3-hour job for checkpointing and artifact upload.
+        id: clipper
         timeout-minutes: 150
         run: docker compose run --rm clipper python -m app.main --once
+
+      - name: Check generated clips
+        id: clip_check
+        if: always()
+        run: |
+          mkdir -p data/clips
+          echo "Clip output directory: $(pwd)/data/clips"
+          echo "Files currently present:"
+          find data/clips -type f -printf '%p (%s bytes)\\n' | sort || true
+          count=$(find data/clips -type f -iname '*.mp4' | wc -l)
+          echo "MP4_COUNT=$count"
+          echo "mp4_count=$count" >> "$GITHUB_OUTPUT"
+          if [ "$count" -gt 0 ]; then
+            echo "has_clips=true" >> "$GITHUB_OUTPUT"
+            echo "Found $count generated MP4 clip(s)."
+          else
+            echo "has_clips=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::The clipper completed but produced no MP4 files in data/clips/. Check the Run clipper once logs for skipped sources, rejected moments, or download/FFmpeg errors."
+          fi
 
       - name: Save database
         if: always()
@@ -84,10 +104,12 @@ jobs:
           key: gta-state-${{ github.run_id }}
 
       - name: Upload generated clips
-        if: always()
+        if: always() && steps.clip_check.outputs.has_clips == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: gta6-clips-${{ github.run_number }}
-          path: data/clips/
-          if-no-files-found: ignore
+          name: gta-clips-${{ github.run_number }}
+          path: |
+            data/clips/**/*.mp4
+            data/clips/**/*.json
+          if-no-files-found: error
           retention-days: 7
