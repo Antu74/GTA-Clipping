@@ -111,6 +111,7 @@ detector:
   semantic_enabled: false
   gemini_model: gemini-3.8-flash
   gemini_max_candidates: 5
+  gemini_retry_delays_seconds: [5, 10]
   gemini_min_confidence: 7.0
   gemini_min_event_score: 7.0
   gemini_enabled: true
