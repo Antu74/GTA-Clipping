@@ -83,7 +83,8 @@ def _frames(video, candidate, n=4):
 def judge(video, candidates, transcript):
     """Use one Gemini call to reject filler and rank a small set of local candidates.
 
-    The API is optional. Without GEMINI_API_KEY the local detector remains the fallback.
+    The API is optional. Without GEMINI_API_KEY the local detector may be used;
+    when Gemini is configured, API failures are rejected by the caller.
     """
     global _service_unavailable
     if not _client or not candidates or _service_unavailable:
