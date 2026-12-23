@@ -9,11 +9,18 @@ from pathlib import Path
 from .settings import CFG, GEMINI_API_KEY, GEMINI_MODEL
 
 _client = None
+_service_unavailable = False
+
+def service_unavailable():
+    """True after Gemini has failed for this process; avoid repeated doomed calls."""
+    return _service_unavailable
+
 if GEMINI_API_KEY:
     try:
         from google import genai
         _client = genai.Client(api_key=GEMINI_API_KEY)
     except Exception as exc:
+        _service_unavailable = True
         logging.warning("Gemini SDK unavailable: %s", exc)
 
 
@@ -78,7 +85,8 @@ def judge(video, candidates, transcript):
 
     The API is optional. Without GEMINI_API_KEY the local detector remains the fallback.
     """
-    if not _client or not candidates:
+    global _service_unavailable
+    if not _client or not candidates or _service_unavailable:
         return None
 
     model = GEMINI_MODEL
@@ -181,5 +189,10 @@ def judge(video, candidates, transcript):
             ),
         }
     except Exception as exc:
-        logging.warning("Gemini judge failed; using local detector: %s", exc)
+        status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        if status in (429, 500, 502, 503, 504) or any(
+            token in str(exc).upper() for token in ("429", "500", "502", "503", "504", "UNAVAILABLE")
+        ):
+            _service_unavailable = True
+        logging.warning("Gemini judge failed; candidate rejected (no local-only quality fallback): %s", exc)
         return None
