@@ -61,7 +61,8 @@ jobs:
       - name: Test YouTube cookies and captions
         run: |
           set -o pipefail
-          output=$(docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --write-auto-subs --sub-langs "en.*" --skip-download "https://www.youtube.com/watch?v=XvR_iUsbV00" 2>&1) || {
+          echo "Testing YouTube authentication against a video that was recently bot-blocked in this workflow."
+          output=$(docker compose run --rm clipper yt-dlp --cookies /app/data/cookies.txt --write-auto-subs --sub-langs "en.*" --skip-download "https://www.youtube.com/watch?v=cj117Zjko7E" 2>&1) || {
             echo "$output"
             exit 1
           }
