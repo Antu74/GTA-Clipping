@@ -82,9 +82,13 @@ jobs:
         if: always()
         run: |
           mkdir -p data/clips
-          echo "Clip output directory: $(pwd)/data/clips"
-          echo "Files currently present:"
-          find data/clips -type f -printf '%p (%s bytes)\n' | sort || true
+          {
+            echo "Run: $GITHUB_RUN_NUMBER"
+            echo "Commit: $GITHUB_SHA"
+            echo "Clip output directory: $(pwd)/data/clips"
+            echo "Files currently present:"
+            find data/clips -type f -printf '%p (%s bytes)\n' | sort || true
+          } | tee data/run-diagnostics.txt
           count=$(find data/clips -type f -iname '*.mp4' | wc -l)
           echo "MP4_COUNT=$count"
           echo "mp4_count=$count" >> "$GITHUB_OUTPUT"
