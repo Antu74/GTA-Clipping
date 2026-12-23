@@ -11,7 +11,7 @@ from .clip_only import prepare_sections, download_section
 from .analyzer import analyze, CATEGORIES, Segment
 from .clipper import make_clip, format_timestamp
 from .semantic import classify
-from .gemini_judge import judge as gemini_judge
+from .gemini_judge import judge as gemini_judge, service_unavailable as gemini_service_unavailable
 
 logging.basicConfig(
     level=logging.INFO,
@@ -58,6 +58,9 @@ def _context_segment(candidate, section_duration, is_stream):
 
 
 def process_video(video):
+    if GEMINI_API_KEY and gemini_service_unavailable():
+        logging.warning("Skipping source because Gemini is temporarily unavailable; source remains eligible for a later run.")
+        return
     if not db.begin_attempt(video):
         logging.info("Already processed; skipping: %s | %s", video["channel_name"], video["title"])
         return
@@ -134,7 +137,7 @@ def process_video(video):
                     "instead of using the local-only fallback. It can be retried next run.",
                     index,
                 )
-                continue
+                break
 
             if gemini and gemini.get("reject"):
                 logging.info("Gemini rejected all candidates in section %d (confidence %.1f); discarding section.", index, gemini.get("confidence", 0))
