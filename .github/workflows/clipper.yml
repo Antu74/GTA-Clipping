@@ -93,7 +93,8 @@ jobs:
             echo "Found $count generated MP4 clip(s)."
           else
             echo "has_clips=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::The clipper completed but produced no MP4 files in data/clips/. Check the Run clipper once logs for skipped sources, rejected moments, or download/FFmpeg errors."
+            echo "::error::The clipper produced zero MP4 clips. See the run diagnostics artifact and clipper logs."
+            exit 1
           fi
 
       - name: Save database
@@ -108,8 +109,15 @@ jobs:
         uses: actions/upload-artifact@v5
         with:
           name: gta-clips-${{ github.run_number }}
-          path: |
-            data/clips/**/*.mp4
-            data/clips/**/*.json
+          path: data/clips/
           if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload run diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gta-run-diagnostics-${{ github.run_number }}
+          path: data/run-diagnostics.txt
+          if-no-files-found: warn
           retention-days: 7
