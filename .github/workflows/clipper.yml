@@ -15,10 +15,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Restore database
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/state.sqlite3
           key: gta-state-${{ github.run_id }}
@@ -26,7 +26,7 @@ jobs:
             gta-state-
 
       - name: Restore Whisper model
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: models
           key: whisper-model-base-v1
@@ -84,7 +84,7 @@ jobs:
           mkdir -p data/clips
           echo "Clip output directory: $(pwd)/data/clips"
           echo "Files currently present:"
-          find data/clips -type f -printf '%p (%s bytes)\\n' | sort || true
+          find data/clips -type f -printf '%p (%s bytes)\n' | sort || true
           count=$(find data/clips -type f -iname '*.mp4' | wc -l)
           echo "MP4_COUNT=$count"
           echo "mp4_count=$count" >> "$GITHUB_OUTPUT"
@@ -98,14 +98,14 @@ jobs:
 
       - name: Save database
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: data/state.sqlite3
           key: gta-state-${{ github.run_id }}
 
       - name: Upload generated clips
         if: always() && steps.clip_check.outputs.has_clips == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: gta-clips-${{ github.run_number }}
           path: |
